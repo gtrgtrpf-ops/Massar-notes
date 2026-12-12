@@ -1,0 +1,112 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Suivi des compétences</title>
+<meta name="x-note" content="Application de saisie des notes et de suivi des compétences pour l’enseignement du français au collège. On y note la lecture fluence, l’écrit, la compréhension et la production de l’oral, puis on consulte le bilan et l’évolution par période.">
+<style>
+:root{--bg:#f3f6fb;--s:#fff;--ink:#17284d;--mut:#586682;--line:#cbd5e8;--red:#c4233b;--on:#17284d;--ont:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101728;--s:#19233a;--ink:#e8eefc;--mut:#a3b0cc;--line:#34415f;--red:#ff7b8d;--on:#e8eefc;--ont:#101728;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101728;--s:#19233a;--ink:#e8eefc;--mut:#a3b0cc;--line:#34415f;--red:#ff7b8d;--on:#e8eefc;--ont:#101728;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:14px}
+h1{font-size:1.4rem;margin:4px 0 10px}h2{font-size:1.05rem;margin:18px 0 8px}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--s);border:1px solid var(--line);border-radius:6px;padding:8px 10px;max-width:100%}
+button.on{background:var(--on);color:var(--ont);border-color:var(--on)}
+.r{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
+.c{border-top:1px solid var(--line);padding:6px 0}
+.note{font-size:2.4rem;font-weight:700;color:var(--red)}
+.t{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--s)}td,th{border:1px solid var(--line);padding:5px 8px;text-align:center;white-space:nowrap}td:first-child{text-align:left}
+small,#msg{color:var(--mut)}textarea{width:100%;box-sizing:border-box}
+</style></head><body><main>
+<h1>Suivi des compétences</h1>
+<p><a href="massar.html">Remplir les fichiers Massar</a></p>
+<div class="r" id="top"></div><small id="msg">Chargement…</small>
+<div class="r" id="tabs"></div><div id="v"></div></main>
+<script src="save.js"></script>
+<script>
+window.claude={use:async n=>n==="downloads"?{save:({filename,data})=>saveFile(filename,data)}:null};
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const P=['P1','P2','P3','P4'],T={LF:'Lecture fluence',EC:'Écrit',CO:'Compréhension orale',PO:'Production orale'};
+const NM={CE1F:'Compréhension directe (fond.)',CE1:'Compréhension directe',CE2:'Compréhension indirecte',CE3:'Compréhension intégrative',VLA1F:'Vocabulaire et langue (fond.)',VLA:'Vocabulaire, langue, actes de parole',PE:'Production de l’écrit'},
+w=(...a)=>a.map(([c,m,t])=>[c,NM[c],m,null,t]),cm=[['VLA1F',1,[1,.5,null]],['VLA',5,[4.5,3.5,2.5]],['PE',6,[5.25,4.5,3]]],
+EW={'1AC':w(['CE1F',1,[1,.75,.5]],['CE1',4,[3.75,3,2]],['CE2',3,[2.75,2.25,1.5]],...cm),'2AC':w(['CE1F',2,[2,1.5,1]],['CE1',1,[1,.75,.5]],['CE2',2,[1.75,1.5,1]],['CE3',3,[2.75,2.25,1.5]],...cm),'3AC':w(['CE1F',1,[1,.75,.5]],['CE1',2,[2,1.5,1]],['CE2',2,[1.75,1.5,1]],['CE3',3,[2.75,2.25,1.5]],...cm)},
+lv=(c,x)=>x>=c[4][0]?'A':x>=c[4][1]?'B':c[4][2]!=null&&x>=c[4][2]?'C':'D';
+let D=[],ci=0,per='P1',test='LF',tab='Saisie',si=0,db,base,ready=false,timer,chain=Promise.resolve(),dirty=new Set,dl,del=false;
+const Q=[1,.75,.5,.25],H=[1.5,1.25,.75,.5],range=(m,s)=>Array.from({length:m/s+1},(_,i)=>i*s);
+function crit(l,t){
+ if(t=='EC')return EW[l];
+ if(t=='LF')return[['LF1.1','Mots sans erreur',1,Q],[l=='2AC'?'LF1.2':'LF2.2',l=='2AC'?'Liaisons':'Groupes de mots',1,Q],['LF2.1','Mots par minute',2,[2,1.5,1,.5]],['LF3.1','Ponctuation',1,Q]];
+ if(t=='CO')return[['CO1.1','Situation d’énonciation',.5,range(.5,.125)],['CO1.2','Informations explicites',.5,range(.5,.25)],[l=='2AC'?'CO2.1':'CO3.2-UD1',l=='2AC'?'Finalité du document':'Émotions et mots entendus',2,range(2,.25)],[l=='2AC'?'CO3.1':'CO3.2-UD2',l=='2AC'?'Essentiel et secondaire':'Appréciation et avis',2,range(2,.25)]];
+ return[['PO1.1','Adaptation à la situation',1,Q],['PO2','Organisation et interaction',1.5,H],['PO3.1','Lexique et actes de parole',1.5,H],['PO3.2','Correction de la langue',1,Q]]}
+const K=()=>D[ci],key=(s,p,t)=>s+'_'+p+'_'+t,fr=n=>n==null?'–':String(+n.toFixed(3)).replace('.',',');
+const mx=(l,t)=>crit(l,t).reduce((a,c)=>a+c[2],0),lvl=(n,t=test)=>{if(n==null)return'–';n=n/mx(K().lvl,t)*5;return n>=4.5?'A':n>=3.5?'B':n>=1.75?'C':'D'};
+function total(s,p=per,t=test){const r=K().notes[key(s,p,t)];if(!r||r.abs)return null;let x=0;for(const c of crit(K().lvl,t)){if(r[c[0]]==null)return null;x+=r[c[0]]}return x}
+const avg=a=>{a=a.filter(x=>x!=null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+function save(){const k=K();if(!k||!ready)return;dirty.add(k);$('msg').textContent='Enregistrement…';clearTimeout(timer);timer=setTimeout(flush,600)}
+function flush(){const list=[...dirty];dirty.clear();chain=chain.then(async()=>{try{
+ if(db){for(const k of list)if(D.includes(k))await db.doc(base+'/'+k.id).set(JSON.parse(JSON.stringify(k)));$('msg').textContent='Enregistré dans votre espace privé.'}
+ else{localStorage.setItem('suivi',JSON.stringify(D));$('msg').textContent='Enregistré sur cet appareil.'}
+}catch(e){list.forEach(k=>dirty.add(k));$('msg').textContent='Non enregistré. Exportez une sauvegarde dans l’onglet Classe.'}})}
+const btn=(a,v,l,on)=>`<button data-a="${a}" data-v="${v}" class="${on?'on':''}" aria-pressed="${!!on}">${l}</button>`;
+const sel=(id,o,v)=>`<select id="${id}" aria-label="${id=='cl'?'Classe':id=='pe'?'Période':'Élève'}">${o.map(x=>`<option value="${x[0]}" ${x[0]==v?'selected':''}>${esc(x[1])}</option>`).join('')}</select>`;
+const table=(h,rows)=>`<div class="t"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+function render(){
+ const k=K();
+ $('top').innerHTML=k?sel('cl',D.map((c,i)=>[i,c.name+' ('+c.lvl+')']),ci)+sel('pe',P.map(p=>[p,'Période '+p[1]]),per):'';
+ $('tabs').innerHTML=['Saisie','Bilan','Évolution','Classe'].map(x=>btn('tab',x,x,x==tab)).join('');
+ if(!ready){$('v').innerHTML='';return}
+ if(tab=='Classe'||!k)return classView();
+ if(!k.st.length){$('v').innerHTML='<p>Ajoutez des élèves dans l’onglet Classe.</p>';return}
+ si=Math.min(si,k.st.length-1);
+ const tests=Object.keys(T).map(t=>btn('test',t,T[t],t==test)).join('');
+ let h='';
+ if(tab=='Saisie'){const s=k.st[si],r=k.notes[key(s.id,per,test)]||{},n=total(s.id);
+  h=`<div class="r">${tests}</div><div class="r">${btn('nav',-1,'Précédent')}${sel('el',k.st.map((e,i)=>[i,(i+1)+'. '+e.n+(total(e.id)!=null?' ✓':'')]),si)}${btn('nav',1,'Suivant')}</div>
+  <div class="r"><span class="note">${r.abs?'Absent':fr(n)+' / '+mx(k.lvl,test)}</span><b>${n==null?'':'Niveau '+lvl(n)}</b>${btn('abs',1,'Absent',r.abs)}</div>`;
+  if(test=='LF')h+=`<div class="r"><label>Erreurs <input id="err" type="number" min="0" inputmode="numeric" style="width:70px" value="${r.err??''}"></label><label>Mots lus <input id="mots" type="number" min="0" inputmode="numeric" style="width:80px" value="${r.mots??''}"></label></div><small>LF1.1 et LF2.1 se calculent à partir de ces deux nombres.</small>`;
+  h+=crit(k.lvl,test).map(c=>`<div class="c"><b>${c[0]}</b> ${c[1]} (/${fr(c[2])})<div class="r">${c[3]?c[3].map((v,i)=>btn('score',c[0]+':'+v,(test!='CO'?'ABCD'[i]+' ':'')+fr(v),r[c[0]]===v)).join(''):`<input type="number" data-sc="${c[0]}" min="0" max="${c[2]}" step="0.25" inputmode="decimal" style="width:90px" value="${r[c[0]]??''}"> <b>${r[c[0]]==null?'':'Niveau '+lv(c,r[c[0]])}</b>`}</div></div>`).join('')}
+ else if(tab=='Bilan'){const c=crit(k.lvl,test),notes=k.st.map(s=>total(s.id)),done=k.st.filter(s=>total(s.id)!=null);
+  const rates=c.map(x=>{const a=avg(done.map(s=>k.notes[key(s.id,per,test)][x[0]]));return[x[0],x[1],a==null?null:a/x[2]*100]});
+  const weak=rates.filter(x=>x[2]!=null).sort((a,b)=>a[2]-b[2])[0];
+  h=`<div class="r">${tests}</div><p><b>${done.length} / ${k.st.length}</b> élèves notés. Moyenne : <b>${fr(avg(notes)==null?null:+avg(notes).toFixed(2))} / ${mx(k.lvl,test)}</b><br>${[...'ABCD'].map(l=>l+' : '+notes.filter(n=>lvl(n)==l).length).join('   ')}</p>
+  ${weak?`<p>À remédier en priorité : <b>${weak[0]}, ${weak[1]}</b> (${Math.round(weak[2])} % de réussite).</p>`:''}
+  ${table(['Code','Réussite'],rates.map(x=>[x[0],x[2]==null?'–':Math.round(x[2])+' %']))}<h2>Notes</h2>
+  ${table(['Élève',...c.map(x=>x[0]),'Note','Niv.'],k.st.map(s=>{const r=k.notes[key(s.id,per,test)]||{},n=total(s.id);return[esc(s.n),...c.map(x=>fr(r[x[0]])),r.abs?'Abs.':fr(n),lvl(n)]}))}
+  <div class="r">${dl?btn('csv',1,'Exporter en CSV (Excel)'):''}</div>`}
+ else{h='<p><small>Moyenne sur 5 des tests complets de chaque période. L’écart compare les deux dernières périodes notées.</small></p>'+table(['Élève',...P,'Écart'],k.st.map(s=>{const a=P.map(p=>avg(Object.keys(T).map(t=>total(s.id,p,t)==null?null:total(s.id,p,t)/mx(k.lvl,t)*5))),d=a.filter(x=>x!=null),e=d.length>1?d.at(-1)-d.at(-2):null;return[esc(s.n),...a.map(x=>x==null?'–':fr(+x.toFixed(2))),e==null?'–':(e>0?'▲ +':e<0?'▼ ':'= ')+fr(+e.toFixed(2))]}))}
+ $('v').innerHTML=h}
+function classView(){const k=K();
+ $('v').innerHTML=`<h2>Nouvelle classe</h2><div class="r"><input id="nom" placeholder="Nom (ex. 3/2)" aria-label="Nom de la classe"><select id="niv" aria-label="Niveau"><option>3AC</option><option>2AC</option><option>1AC</option></select>${btn('new',1,'Créer')}</div>
+ ${k?`<h2>Ajouter des élèves à ${esc(k.name)}</h2><textarea id="liste" rows="5" placeholder="Un nom par ligne (vous pouvez coller la liste)"></textarea><div class="r">${btn('add',1,'Ajouter')}<small>${k.st.length} élève(s)</small></div><div class="r">${btn('del',1,del?'Confirmer la suppression':'Supprimer cette classe',del)}</div>`:''}
+ <h2>Sauvegarde</h2><div class="r">${dl?btn('json',1,'Exporter une sauvegarde'):''}<label>Importer <input type="file" id="imp" accept=".json"></label></div>`}
+async function give(name,data){try{await dl.save({filename:name,data})}catch(e){$('msg').textContent='Export annulé ou impossible.'}}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ready)return;const{a,v}=b.dataset,k=K();
+ if(a=='tab'){tab=v;del=false}
+ if(a=='test')test=v;
+ if(a=='nav')si=Math.max(0,Math.min(k.st.length-1,si+ +v));
+ if(a=='score'||a=='abs'){const id=key(k.st[si].id,per,test),r=k.notes[id]||(k.notes[id]={});if(a=='abs')r.abs=!r.abs;else{const[c,x]=v.split(':');r[c]=+x;r.abs=false}save()}
+ if(a=='new'){const n=$('nom').value.trim();if(!n)return;D.push({id:'c'+Date.now(),name:n,lvl:$('niv').value,st:[],notes:{}});ci=D.length-1;si=0;save()}
+ if(a=='add'){$('liste').value.split('\n').map(x=>x.trim()).filter(Boolean).forEach((n,i)=>k.st.push({id:'s'+Date.now()+'-'+i,n}));save()}
+ if(a=='del'){if(!del)del=true;else{del=false;try{if(db)await db.doc(base+'/'+k.id).delete();D.splice(ci,1);ci=0;if(!db)localStorage.setItem('suivi',JSON.stringify(D))}catch(x){$('msg').textContent='Suppression impossible.'}}}
+ if(a=='json')return give('sauvegarde-notes.json',JSON.stringify(D));
+ if(a=='csv'){const c=crit(k.lvl,test),q=x=>'"'+String(x).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  return give(`notes-${k.name.replace(/\W+/g,'-')}-${per}-${test}.csv`,'\ufeff'+[['Nom',...c.map(x=>x[0]),'Note','Niveau'],...k.st.map(s=>{const r=k.notes[key(s.id,per,test)]||{},n=total(s.id);return[s.n,...c.map(x=>r[x[0]]==null?'':fr(r[x[0]])),r.abs?'Absent':n==null?'':fr(n),n==null?'':lvl(n)]})].map(l=>l.map(q).join(';')).join('\n'))}
+ render()});
+document.addEventListener('change',async e=>{const t=e.target,k=K();
+ if(t.dataset.sc){const id=key(k.st[si].id,per,test),r=k.notes[id]||(k.notes[id]={});r[t.dataset.sc]=t.value===''?null:Math.min(+t.max,Math.max(0,+t.value));r.abs=false;save()}else if(t.id=='cl'){ci=+t.value;si=0;del=false}else if(t.id=='pe')per=t.value;else if(t.id=='el')si=+t.value;
+ else if(t.id=='err'||t.id=='mots'){const id=key(k.st[si].id,per,test),r=k.notes[id]||(k.notes[id]={}),n=t.value===''?null:Math.max(0,+t.value);r[t.id]=n;r.abs=false;
+  const m=k.lvl=='2AC'?[80,68,56]:[100,85,70];
+  if(t.id=='err')r['LF1.1']=n==null?null:n<=3?1:n<=6?.75:n<=9?.5:.25;
+  else r['LF2.1']=n==null?null:n>=m[0]?2:n>=m[1]?1.5:n>=m[2]?1:.5;save()}
+ else if(t.id=='imp'&&t.files[0]){try{const x=JSON.parse(await t.files[0].text());for(const c of x){if(!/^c\d+$/.test(c.id)||!Array.isArray(c.st)||!c.notes||!['1AC','2AC','3AC'].includes(c.lvl)||!c.st.every(s=>/^s[\d-]+$/.test(s.id)))throw 0;const i=D.findIndex(d=>d.id==c.id);if(i<0)D.push(c);else D[i]=c;dirty.add(c)}flush()}catch(z){$('msg').textContent='Ce fichier n’est pas une sauvegarde valide.'}}
+ else return;
+ // laisse le temps au clic suivant avant de redessiner
+ setTimeout(render,150)});
+(async()=>{render();try{
+ const use=async n=>window.claude?.use?claude.use(n):null;
+ dl=await use('downloads');db=await use('db');const user=await use('user');const id=user&&await user.id();
+ if(db&&id){base='data/users/'+id;const s=await db.collection(base).get();D=s.docs.map(d=>JSON.parse(JSON.stringify(d.data())))}
+ else{db=null;try{D=JSON.parse(localStorage.getItem('suivi'))||[]}catch(e){}}
+ ready=true;$('msg').textContent=D.length?'':'Commencez par créer une classe.';if(!D.length)tab='Classe';render()
+}catch(e){$('msg').textContent='Impossible de lire vos données. Rechargez la page.'}})();
+</script></body></html>

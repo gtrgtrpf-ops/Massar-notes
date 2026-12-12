@@ -1,0 +1,47 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Remplir Massar</title>
+<style>
+:root{--bg:#f3f6fb;--s:#fff;--ink:#17284d;--mut:#586682;--line:#cbd5e8;--red:#c4233b;--on:#17284d;--ont:#fff;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#101728;--s:#19233a;--ink:#e8eefc;--mut:#a3b0cc;--line:#34415f;--red:#ff7b8d;--on:#e8eefc;--ont:#101728;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}main{max-width:720px;margin:auto;padding:14px}
+h1{font-size:1.4rem;margin:4px 0 10px}label{display:block;margin:12px 0 4px;font-weight:700}
+button,select,input{font:inherit;color:var(--ink);background:var(--s);border:1px solid var(--line);border-radius:6px;padding:9px 10px;max-width:100%}
+button.go{background:var(--on);color:var(--ont);width:100%;margin-top:14px}small{color:var(--mut)}a{color:var(--ink)}
+#log div{padding:2px 0}.res{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+</style></head><body><main>
+<h1>Remplir les fichiers Massar</h1>
+<p><a href="index.html">Retour au suivi des élèves</a></p>
+<label for="niv">Niveau</label>
+<select id="niv"><option>1AC</option><option selected>2AC</option><option>3AC</option></select>
+<label for="fn">Fichiers de notes (export_notesCC)</label><input id="fn" type="file" accept=".xlsx" multiple>
+<label for="fl">Livrets de compétences (LivretsDeCompetences)</label><input id="fl" type="file" accept=".xlsx" multiple>
+<label><input type="radio" name="r" value="all" checked> Remplir toutes les compétences (moyenne si pas de code)</label>
+<label><input type="radio" name="r" value="strict"> Remplir seulement les codes présents dans l’export</label>
+<small>Les notes d’une colonne portant un code (CE1F, PE…) sont lues en points de la compétence. Une moyenne sans code est ramenée au barème de chaque compétence. Un livret est associé à ses notes par le code de l’ensemble (nom du fichier).</small>
+<button class="go" id="run">Lancer le remplissage</button>
+<div id="res"></div><div id="log" aria-live="polite"></div>
+</main>
+<script src="lib/exceljs.min.js"></script><script src="save.js"></script><script src="massar-core.js"></script>
+<script>
+const $=i=>document.getElementById(i),log=(m,bad)=>{const d=document.createElement('div');d.textContent=m;if(bad)d.style.color='var(--red)';$('log').append(d)};
+const load=async f=>{const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());return wb};
+$('run').onclick=async()=>{
+ $('log').textContent='';$('res').textContent='';
+ const nf=[...$('fn').files],lf=[...$('fl').files];
+ if(!nf.length||!lf.length){log('Choisissez au moins un fichier de notes et un livret.',1);return}
+ const t=Massar.table($('niv').value),strict=document.querySelector('input[name=r]:checked').value=='strict',notes=[];
+ try{for(const f of nf){const n=Massar.readNotes(await load(f));n.file=f.name;notes.push(n);log(`Notes : ${f.name} (${Object.keys(n.students).length} élèves, ensemble ${n.ensemble||'?'})`)}}catch(e){log('Lecture des notes impossible : '+e.message,1);return}
+ for(const f of lf){
+  const stem=f.name.replace(/\.xlsx$/i,''),suf=stem.split('_').slice(1).join('_');
+  const n=notes.find(x=>x.ensemble&&x.ensemble==suf)||(notes.length==1?notes[0]:null);
+  if(!n){log(`${f.name} : aucun fichier de notes ne correspond au code « ${suf} ».`,1);continue}
+  try{
+   const wb=await load(f),r=Massar.fillLivret(wb,n,t,strict),buf=await wb.xlsx.writeBuffer(),name=stem+'_rempli.xlsx';
+   log(`${f.name} : ${r.matched}/${r.total} élèves trouvés, ${r.cells} cellules remplies.`);
+   const d=document.createElement('div');d.className='res';d.innerHTML='<span></span><button>Enregistrer</button>';
+   d.firstChild.textContent=name;d.lastChild.onclick=()=>saveFile(name,buf).catch(()=>log('Enregistrement annulé.',1));$('res').append(d);
+  }catch(e){log(`${f.name} : échec (${e.message}).`,1)}
+ }
+};
+</script></body></html>

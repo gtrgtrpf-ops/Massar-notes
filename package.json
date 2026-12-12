@@ -1,0 +1,17 @@
+{
+  "name": "competences-pionniers",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "prep": "mkdir -p www/lib && cp index.html massar.html save.js massar-core.js www/ && cp node_modules/exceljs/dist/exceljs.min.js www/lib/ && (test -d android || npx cap add android) && npx cap sync android",
+    "apk": "npm run prep && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/cli": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/filesystem": "^6.0.0",
+    "@capacitor/share": "^6.0.0",
+    "exceljs": "^4.4.0"
+  }
+}
